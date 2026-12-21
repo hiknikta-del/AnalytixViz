@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AnalytixViz — Веб-система візуалізації аналітичних даних</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS (Play CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    if (window.tailwind) {
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'] },
+            colors: {
+              brand: {
+                50: '#eef2ff',
+                100: '#e0e7ff',
+                200: '#c7d2fe',
+                300: '#a5b4fc',
+                400: '#818cf8',
+                500: '#6366f1',
+                600: '#4f46e5',
+                700: '#4338ca',
+                800: '#3730a3',
+                900: '#312e81',
+              },
+            },
+          },
+        },
+      };
+    }
+  </script>
+
+  <!-- Apache ECharts 5.6.0 -->
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js"></script>
+
+  <!-- React 18 & ReactDOM 18 (UMD) -->
+  <script crossorigin src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+  <script crossorigin src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+
+  <!-- Babel Standalone для прямого запуску JSX без Node/Vite -->
+  <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7/babel.min.js"></script>
+
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-brand-500 selection:text-white transition-colors duration-200">
+  <div id="root">
+    <div class="min-h-screen flex items-center justify-center p-6">
+      <div class="text-center space-y-3">
+        <div class="w-10 h-10 border-4 border-brand-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
+        <p class="text-sm font-medium text-slate-500 dark:text-slate-400">Завантаження AnalytixViz v2.0…</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модулі API та конфігурацій графіків -->
+  <script src="/js/api.js"></script>
+  <script src="/js/echarts-options.js"></script>
+
+  <!-- Детермінований послідовний завантажувач React JSX-компонентів -->
+  <script>
+    (async function bootAnalytixViz() {
+      const rootEl = document.getElementById('root');
+      const showError = (title, details) => {
+        rootEl.innerHTML =
+          '<div style="max-width:720px;margin:64px auto;padding:24px;border:1px solid #fecaca;background:#fef2f2;color:#7f1d1d;border-radius:14px;font-family:Inter,system-ui,sans-serif;">' +
+          '<h2 style="margin:0 0 8px;font-size:18px;font-weight:700;">' + title + '</h2>' +
+          '<pre style="margin:0;white-space:pre-wrap;font-size:13px;background:#fff;padding:12px;border-radius:8px;border:1px solid #fee2e2;overflow:auto;">' + details + '</pre>' +
+          '</div>';
+      };
+
+      const missing = [];
+      if (!window.React) missing.push('React 18 (cdn.jsdelivr.net)');
+      if (!window.ReactDOM) missing.push('ReactDOM 18 (cdn.jsdelivr.net)');
+      if (!window.Babel) missing.push('@babel/standalone (cdn.jsdelivr.net)');
+      if (!window.echarts) missing.push('Apache ECharts 5.6.0 (cdn.jsdelivr.net)');
+      if (missing.length) {
+        showError(
+          'Не вдалося завантажити зовнішні CDN-бібліотеки',
+          'Перевірте підключення до Інтернету або налаштування проксі/фаєрволу.\nВідсутні модулі:\n- ' + missing.join('\n- ')
+        );
+        return;
+      }
+
+      window.Analytix = window.Analytix || {};
+
+      const jsxFiles = [
+        '/js/components/Icons.jsx',
+        '/js/components/EChartCard.jsx',
+        '/js/components/Header.jsx',
+        '/js/components/SidebarNav.jsx',
+        '/js/components/FiltersBar.jsx',
+        '/js/components/AuthModal.jsx',
+        '/js/components/DashboardView.jsx',
+        '/js/components/BuilderView.jsx',
+        '/js/components/StatsView.jsx',
+        '/js/components/TableView.jsx',
+        '/js/components/ImportView.jsx',
+        '/js/components/SavedChartsView.jsx',
+        '/js/components/AdminView.jsx',
+        '/js/components/SettingsView.jsx',
+        '/js/components/PrintReportModal.jsx',
+        '/js/App.jsx',
+      ];
+
+      try {
+        const fetched = await Promise.all(
+          jsxFiles.map(async (url) => {
+            const resp = await fetch(url, { cache: 'no-cache' });
+            if (!resp.ok) throw new Error('HTTP ' + resp.status + ' при завантаженні ' + url);
+            return { url, code: await resp.text() };
+          })
+        );
+
+        for (const item of fetched) {
+          let compiled;
+          try {
+            compiled = window.Babel.transform(item.code, {
+              presets: [['react', { runtime: 'classic' }]],
+              filename: item.url,
+            }).code;
+          } catch (syntaxErr) {
+            showError('Помилка синтаксису JSX у файлі ' + item.url, syntaxErr.message || String(syntaxErr));
+            return;
+          }
+          const script = document.createElement('script');
+          script.type = 'text/javascript';
+          script.textContent = compiled + '\n//# sourceURL=' + window.location.origin + item.url;
+          document.body.appendChild(script);
+        }
+      } catch (err) {
+        showError('Помилка ініціалізації інтерфейсу', err.message || String(err));
+      }
+    })();
+  </script>
+</body>
+</html>
